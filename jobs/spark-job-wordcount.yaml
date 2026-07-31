@@ -1,0 +1,56 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: spark-wordcount
+  namespace: spark
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 300
+  template:
+    metadata:
+      labels:
+        app: spark-wordcount
+    spec:
+      serviceAccountName: spark
+      restartPolicy: Never
+      containers:
+        - name: spark-submit
+          image: spark-jobs:latest
+          imagePullPolicy: Never
+          command:
+            - /opt/spark/bin/spark-submit
+          args:
+            - --master
+            - k8s://https://kubernetes.default.svc:443
+            - --deploy-mode
+            - cluster
+            - --name
+            - word-count
+            - --conf
+            - spark.kubernetes.container.image=spark-jobs:latest
+            - --conf
+            - spark.kubernetes.container.image.pullPolicy=Never
+            - --conf
+            - spark.kubernetes.namespace=spark
+            - --conf
+            - spark.kubernetes.authenticate.driver.serviceAccountName=spark
+            - --conf
+            - spark.executor.instances=2
+            - --conf
+            - spark.executor.memory=512m
+            - --conf
+            - spark.executor.cores=1
+            - --conf
+            - spark.driver.memory=512m
+            - --conf
+            - spark.driver.cores=1
+            - --conf
+            - spark.kubernetes.executor.deleteOnTermination=true
+            - local:///opt/spark/jobs/word_count.py
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "250m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"

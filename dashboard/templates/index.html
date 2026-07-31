@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spark on Kubernetes Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .status-running { color: #10b981; }
+        .status-completed, .status-succeeded { color: #3b82f6; }
+        .status-pending { color: #f59e0b; }
+        .status-failed { color: #ef4444; }
+        .bg-status-running { background-color: #10b981; }
+        .bg-status-completed { background-color: #3b82f6; }
+        .bg-status-pending { background-color: #f59e0b; }
+        .bg-status-failed { background-color: #ef4444; }
+        .log-container {
+            font-family: 'Monaco', 'Menlo', monospace;
+            font-size: 12px;
+            line-height: 1.4;
+            background: #1e1e1e;
+            color: #d4d4d4;
+        }
+        .pulse {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: .5; }
+        }
+        .role-driver { border-left: 4px solid #8b5cf6; }
+        .role-executor { border-left: 4px solid #10b981; }
+        .role-submitter { border-left: 4px solid #6b7280; }
+        .role-history-server { border-left: 4px solid #f59e0b; }
+        .drop-zone {
+            border: 2px dashed #4b5563;
+            transition: all 0.3s ease;
+        }
+        .drop-zone:hover, .drop-zone.dragover {
+            border-color: #8b5cf6;
+            background-color: rgba(139, 92, 246, 0.1);
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen">
+    <!-- Header -->
+    <header class="bg-gray-800 border-b border-gray-700 px-6 py-4">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-4">
+                <i class="fas fa-fire text-orange-500 text-2xl"></i>
+                <h1 class="text-xl font-bold">Spark on Kubernetes</h1>
+                <span class="text-gray-400 text-sm">Real-time Dashboard</span>
+            </div>
+            <div class="flex items-center space-x-4">
+                <a href="http://localhost:30080" target="_blank" class="text-gray-400 hover:text-white text-sm">
+                    <i class="fas fa-history mr-1"></i> History Server
+                </a>
+                <span id="last-updated" class="text-gray-500 text-sm"></span>
+                <div id="connection-status" class="flex items-center">
+                    <span class="w-2 h-2 bg-green-500 rounded-full mr-2 pulse"></span>
+                    <span class="text-sm text-gray-400">Live</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="p-6">
+        <!-- Stats Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+            <div class="bg-gray-800 rounded-lg p-4 border border-gray-700">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-400 text-sm">Running Pods</p>
+                        <p id="stat-running" class="text-2xl font-bold text-green-500">0</p>
+                    </div>
+                    <i class="fas fa-play-circle text-green-500 text-2xl opacity-50"></i>
+                </div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-4 border border-gray-700">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-400 text-sm">Completed</p>
+                        <p id="stat-completed" class="text-2xl font-bold text-blue-500">0</p>
+                    </div>
+                    <i class="fas fa-check-circle text-blue-500 text-2xl opacity-50"></i>
+                </div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-4 border border-gray-700">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-400 text-sm">Pending</p>
+                        <p id="stat-pending" class="text-2xl font-bold text-yellow-500">0</p>
+                    </div>
+                    <i class="fas fa-clock text-yellow-500 text-2xl opacity-50"></i>
+                </div>
+            </div>
+            <div class="bg-gray-800 rounded-lg p-4 border border-gray-700">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-400 text-sm">Failed</p>
+                        <p id="stat-failed" class="text-2xl font-bold text-red-500">0</p>
+                    </div>
+                    <i class="fas fa-times-circle text-red-500 text-2xl opacity-50"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Upload Job Panel -->
+            <div class="bg-gray-800 rounded-lg border border-gray-700">
+                <div class="px-4 py-3 border-b border-gray-700">
+                    <h2 class="font-semibold flex items-center">
+                        <i class="fas fa-upload mr-2 text-purple-500"></i>
+                        Submit Job
+                    </h2>
+                </div>
+
+                <div class="p-4">
+                    <div class="space-y-4">
+                        <!-- Drop Zone -->
+                        <div id="drop-zone" class="drop-zone rounded-lg p-8 text-center cursor-pointer"
+                             onclick="document.getElementById('file-input').click()">
+                            <i class="fas fa-cloud-upload-alt text-4xl text-gray-500 mb-3"></i>
+                            <p class="text-gray-400">Drag & drop a .py file here</p>
+                            <p class="text-gray-500 text-sm mt-1">or click to browse</p>
+                            <input type="file" id="file-input" accept=".py" class="hidden" onchange="handleFileSelect(event)">
+                        </div>
+
+                        <!-- Selected File -->
+                        <div id="selected-file" class="hidden bg-gray-700 rounded p-3">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center">
+                                    <i class="fas fa-file-code text-purple-500 mr-2"></i>
+                                    <span id="file-name" class="text-sm"></span>
+                                </div>
+                                <button onclick="clearFile()" class="text-gray-400 hover:text-red-500">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <button id="upload-btn" onclick="uploadFile()" disabled class="w-full bg-purple-600 hover:bg-purple-700 disabled:bg-gray-600 disabled:cursor-not-allowed text-white font-medium py-2 px-4 rounded transition-colors">
+                            <i class="fas fa-upload mr-2"></i>
+                            Upload & Submit
+                        </button>
+
+                        <div id="upload-status" class="hidden text-sm p-3 rounded"></div>
+
+                        <!-- Uploaded Jobs List -->
+                        <div id="uploaded-jobs-section" class="hidden">
+                            <label class="block text-sm text-gray-400 mb-2 mt-4">Uploaded Jobs</label>
+                            <div id="uploaded-jobs-list" class="space-y-2 max-h-40 overflow-y-auto"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Jobs Panel -->
+            <div class="bg-gray-800 rounded-lg border border-gray-700">
+                <div class="px-4 py-3 border-b border-gray-700 flex items-center justify-between">
+                    <h2 class="font-semibold flex items-center">
+                        <i class="fas fa-tasks mr-2 text-blue-500"></i>
+                        Jobs
+                    </h2>
+                    <span id="job-count" class="text-gray-400 text-sm">0 jobs</span>
+                </div>
+                <div id="jobs-list" class="divide-y divide-gray-700 max-h-96 overflow-y-auto">
+                    <div class="p-4 text-gray-500 text-center">Loading...</div>
+                </div>
+            </div>
+
+            <!-- Pods Panel -->
+            <div class="bg-gray-800 rounded-lg border border-gray-700">
+                <div class="px-4 py-3 border-b border-gray-700 flex items-center justify-between">
+                    <h2 class="font-semibold flex items-center">
+                        <i class="fas fa-cube mr-2 text-green-500"></i>
+                        Pods
+                    </h2>
+                    <span id="pod-count" class="text-gray-400 text-sm">0 pods</span>
+                </div>
+                <div id="pods-list" class="divide-y divide-gray-700 max-h-96 overflow-y-auto">
+                    <div class="p-4 text-gray-500 text-center">Loading...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Logs Panel -->
+        <div class="mt-6 bg-gray-800 rounded-lg border border-gray-700">
+            <div class="px-4 py-3 border-b border-gray-700 flex items-center justify-between">
+                <h2 class="font-semibold flex items-center">
+                    <i class="fas fa-terminal mr-2 text-gray-400"></i>
+                    Logs
+                    <span id="log-pod-name" class="ml-2 text-gray-400 font-normal text-sm"></span>
+                </h2>
+                <div class="flex items-center space-x-2">
+                    <button onclick="clearLogs()" class="text-gray-400 hover:text-white text-sm">
+                        <i class="fas fa-trash mr-1"></i> Clear
+                    </button>
+                    <button onclick="refreshLogs()" class="text-gray-400 hover:text-white text-sm">
+                        <i class="fas fa-sync mr-1"></i> Refresh
+                    </button>
+                </div>
+            </div>
+            <div id="logs-container" class="log-container p-4 h-64 overflow-y-auto">
+                <p class="text-gray-500">Select a pod to view logs...</p>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let currentPod = null;
+        let refreshInterval = null;
+        let selectedFile = null;
+
+        // File handling
+        const dropZone = document.getElementById('drop-zone');
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('dragover');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('dragover');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0 && files[0].name.endsWith('.py')) {
+                setSelectedFile(files[0]);
+            } else {
+                showUploadStatus('Only .py files are allowed', 'error');
+            }
+        });
+
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (file) {
+                setSelectedFile(file);
+            }
+        }
+
+        function setSelectedFile(file) {
+            selectedFile = file;
+            document.getElementById('file-name').textContent = file.name;
+            document.getElementById('selected-file').classList.remove('hidden');
+            document.getElementById('upload-btn').disabled = false;
+        }
+
+        function clearFile() {
+            selectedFile = null;
+            document.getElementById('file-input').value = '';
+            document.getElementById('selected-file').classList.add('hidden');
+            document.getElementById('upload-btn').disabled = true;
+        }
+
+        function showUploadStatus(message, type) {
+            const statusDiv = document.getElementById('upload-status');
+            statusDiv.className = `text-sm p-3 rounded ${type === 'error' ? 'bg-red-900 text-red-200' : 'bg-green-900 text-green-200'}`;
+            statusDiv.textContent = message;
+            statusDiv.classList.remove('hidden');
+        }
+
+        async function uploadFile() {
+            if (!selectedFile) return;
+
+            const uploadBtn = document.getElementById('upload-btn');
+            uploadBtn.disabled = true;
+            uploadBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Uploading...';
+
+            const formData = new FormData();
+            formData.append('file', selectedFile);
+
+            try {
+                const response = await fetch('/api/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    showUploadStatus(data.message, 'success');
+                    clearFile();
+
+                    // Auto-run the uploaded job
+                    const runResponse = await fetch(`/api/run-uploaded/${data.job_id}`, {
+                        method: 'POST'
+                    });
+                    const runData = await runResponse.json();
+
+                    if (runData.success) {
+                        showUploadStatus(`Job running: ${runData.job_name}`, 'success');
+                    }
+
+                    fetchStatus();
+                } else {
+                    showUploadStatus(data.error || 'Upload failed', 'error');
+                }
+            } catch (error) {
+                showUploadStatus(`Error: ${error.message}`, 'error');
+            }
+
+            uploadBtn.disabled = false;
+            uploadBtn.innerHTML = '<i class="fas fa-upload mr-2"></i>Upload & Submit';
+        }
+
+        async function runUploadedJob(jobId) {
+            try {
+                const response = await fetch(`/api/run-uploaded/${jobId}`, {
+                    method: 'POST'
+                });
+                const data = await response.json();
+                if (data.success) {
+                    showUploadStatus(`Job started: ${data.job_name}`, 'success');
+                    fetchStatus();
+                } else {
+                    showUploadStatus(data.error, 'error');
+                }
+            } catch (error) {
+                showUploadStatus(`Error: ${error.message}`, 'error');
+            }
+        }
+
+        async function deleteUploadedJob(jobId) {
+            if (!confirm(`Delete uploaded job ${jobId}?`)) return;
+            try {
+                await fetch(`/api/delete/uploaded/${jobId}`, { method: 'DELETE' });
+                fetchStatus();
+            } catch (error) {
+                alert(`Error: ${error.message}`);
+            }
+        }
+
+        async function fetchStatus() {
+            try {
+                const response = await fetch('/api/status');
+                const data = await response.json();
+                updateDashboard(data);
+            } catch (error) {
+                console.error('Error fetching status:', error);
+            }
+        }
+
+        function updateDashboard(data) {
+            // Update stats
+            document.getElementById('stat-running').textContent = data.pod_counts.Running || 0;
+            document.getElementById('stat-completed').textContent = data.pod_counts.Completed || 0;
+            document.getElementById('stat-pending').textContent = data.pod_counts.Pending || 0;
+            document.getElementById('stat-failed').textContent = data.pod_counts.Failed || 0;
+
+            // Update jobs
+            const jobsList = document.getElementById('jobs-list');
+            document.getElementById('job-count').textContent = `${data.jobs.length} jobs`;
+
+            if (data.jobs.length === 0) {
+                jobsList.innerHTML = '<div class="p-4 text-gray-500 text-center">No jobs found</div>';
+            } else {
+                jobsList.innerHTML = data.jobs.map(job => `
+                    <div class="p-3 hover:bg-gray-700 cursor-pointer">
+                        <div class="flex items-center justify-between">
+                            <div class="flex-1 min-w-0">
+                                <p class="text-sm font-medium truncate">${job.name}</p>
+                                <p class="text-xs text-gray-400">${job.duration}</p>
+                            </div>
+                            <div class="flex items-center space-x-2">
+                                <span class="status-${job.status} text-xs font-medium px-2 py-1 rounded bg-gray-700">
+                                    ${job.status}
+                                </span>
+                                <button onclick="deleteJob('${job.name}')" class="text-gray-500 hover:text-red-500">
+                                    <i class="fas fa-trash text-xs"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            // Update pods
+            const podsList = document.getElementById('pods-list');
+            document.getElementById('pod-count').textContent = `${data.pods.length} pods`;
+
+            if (data.pods.length === 0) {
+                podsList.innerHTML = '<div class="p-4 text-gray-500 text-center">No pods found</div>';
+            } else {
+                podsList.innerHTML = data.pods.map(pod => `
+                    <div class="p-3 hover:bg-gray-700 cursor-pointer role-${pod.role}" onclick="viewLogs('${pod.name}')">
+                        <div class="flex items-center justify-between">
+                            <div class="flex-1 min-w-0">
+                                <p class="text-sm font-medium truncate">${pod.name}</p>
+                                <p class="text-xs text-gray-400">
+                                    <span class="inline-block px-1.5 py-0.5 bg-gray-700 rounded text-xs mr-1">${pod.role}</span>
+                                    ${pod.ip || 'No IP'}
+                                </p>
+                            </div>
+                            <div class="flex items-center space-x-2">
+                                <span class="w-2 h-2 rounded-full bg-status-${pod.status.toLowerCase()}"></span>
+                                <span class="status-${pod.status.toLowerCase()} text-xs">${pod.status}</span>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            // Update uploaded jobs
+            const uploadedSection = document.getElementById('uploaded-jobs-section');
+            const uploadedList = document.getElementById('uploaded-jobs-list');
+            if (data.uploaded_jobs && data.uploaded_jobs.length > 0) {
+                uploadedSection.classList.remove('hidden');
+                uploadedList.innerHTML = data.uploaded_jobs.map(job => `
+                    <div class="flex items-center justify-between bg-gray-700 rounded p-2">
+                        <span class="text-sm truncate flex-1">${job}</span>
+                        <div class="flex space-x-1">
+                            <button onclick="runUploadedJob('${job}')" class="text-green-500 hover:text-green-400 px-2">
+                                <i class="fas fa-play text-xs"></i>
+                            </button>
+                            <button onclick="deleteUploadedJob('${job}')" class="text-red-500 hover:text-red-400 px-2">
+                                <i class="fas fa-trash text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+            } else {
+                uploadedSection.classList.add('hidden');
+            }
+
+            // Update timestamp
+            document.getElementById('last-updated').textContent =
+                `Updated: ${new Date(data.timestamp).toLocaleTimeString()}`;
+        }
+
+        async function viewLogs(podName) {
+            currentPod = podName;
+            document.getElementById('log-pod-name').textContent = `- ${podName}`;
+
+            try {
+                const response = await fetch(`/api/logs/${podName}?lines=500`);
+                const data = await response.json();
+                const container = document.getElementById('logs-container');
+                container.innerHTML = `<pre class="whitespace-pre-wrap">${escapeHtml(data.logs)}</pre>`;
+                container.scrollTop = container.scrollHeight;
+            } catch (error) {
+                document.getElementById('logs-container').innerHTML =
+                    `<p class="text-red-500">Error loading logs: ${error.message}</p>`;
+            }
+        }
+
+        function refreshLogs() {
+            if (currentPod) {
+                viewLogs(currentPod);
+            }
+        }
+
+        function clearLogs() {
+            document.getElementById('logs-container').innerHTML =
+                '<p class="text-gray-500">Select a pod to view logs...</p>';
+            document.getElementById('log-pod-name').textContent = '';
+            currentPod = null;
+        }
+
+        async function deleteJob(jobName) {
+            if (!confirm(`Delete job ${jobName}?`)) return;
+
+            try {
+                await fetch(`/api/delete/job/${jobName}`, {method: 'DELETE'});
+                fetchStatus();
+            } catch (error) {
+                alert(`Error deleting job: ${error.message}`);
+            }
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Start polling
+        fetchStatus();
+        refreshInterval = setInterval(fetchStatus, 3000);
+    </script>
+</body>
+</html>
