@@ -1,0 +1,38 @@
+# SparkApplication CRD - submitted via the Kubeflow Spark Operator
+# (installed by scripts/setup-operator.sh, applied by scripts/submit-job-operator.sh)
+apiVersion: sparkoperator.k8s.io/v1beta2
+kind: SparkApplication
+metadata:
+  name: simple-counter
+  namespace: spark
+spec:
+  type: Python
+  pythonVersion: "3"
+  mode: cluster
+  image: spark-jobs:latest
+  imagePullPolicy: Never
+  sparkVersion: "3.5.3"
+  mainApplicationFile: local:///opt/spark/jobs/simple_counter.py
+  restartPolicy:
+    type: Never
+  sparkConf:
+    spark.eventLog.enabled: "true"
+    spark.eventLog.dir: "/tmp/spark-events"
+  volumes:
+    - name: spark-events
+      persistentVolumeClaim:
+        claimName: spark-history-pvc
+  driver:
+    cores: 1
+    memory: "512m"
+    serviceAccount: spark
+    volumeMounts:
+      - name: spark-events
+        mountPath: /tmp/spark-events
+  executor:
+    instances: 2
+    cores: 1
+    memory: "512m"
+    volumeMounts:
+      - name: spark-events
+        mountPath: /tmp/spark-events

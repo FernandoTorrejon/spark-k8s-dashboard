@@ -1,0 +1,16 @@
+# Helm values for kubeflow/spark-operator (https://kubeflow.github.io/spark-operator)
+# Used by scripts/setup-operator.sh
+#
+# jobNamespaces scopes the operator to the existing "spark" namespace (created by
+# scripts/setup-cluster.sh) instead of watching all namespaces or creating its own.
+# Driver/executor pods reuse the existing "spark" ServiceAccount (k8s/rbac.yaml) via
+# spec.driver.serviceAccount in the SparkApplication manifests, so no extra RBAC is
+# generated here for job namespaces.
+spark:
+  jobNamespaces:
+    - spark
+
+# Required so the operator can mutate driver/executor pod specs (e.g. spec.volumes /
+# volumeMounts used to mount the shared event-log PVC).
+webhook:
+  enable: true

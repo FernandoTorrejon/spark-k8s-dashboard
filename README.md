@@ -130,6 +130,23 @@ spark.executor.cores=2
 spark.driver.memory=2g
 ```
 
+## Alternative: Spark Operator (experimental)
+
+Jobs can also be submitted declaratively via the [Kubeflow Spark Operator](https://github.com/kubeflow/spark-operator) (`SparkApplication` CRD) instead of the direct `spark-submit` flow above. Installed with plain `kubectl apply -f` — the operator's manifests are vendored in `k8s/spark-operator-crds.yaml` / `k8s/spark-operator.yaml`, so no Helm is needed to install or run it (Helm was only used once, offline, to generate those files).
+
+```bash
+# One-time: install the operator (after setup-cluster.sh)
+./scripts/setup-operator.sh
+
+# Submit a job as a SparkApplication
+./scripts/submit-job-operator.sh simple_counter
+
+# Watch it
+kubectl get sparkapplication -n spark -w
+```
+
+This coexists with `submit-job.sh` — same jobs, same image, same event log PVC (so the History Server shows both). See `CLAUDE.md` for details on how the two paths differ.
+
 ## Web UI
 
 ### Setup Dashboard & History Server
