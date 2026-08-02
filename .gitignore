@@ -6,7 +6,6 @@ ENV/
 
 # Caché de Python
 __pycache__/
-*.py
 *.py[cod]
 *$py.class
 
