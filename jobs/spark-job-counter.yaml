@@ -1,4 +1,4 @@
-# SparkApplication CRD - Used with Spark Operator
+# SparkApplication CRD - Used with SPARK OPERATOR
 # This is the recommended way to submit Spark jobs on Kubernetes
 apiVersion: batch/v1
 kind: Job

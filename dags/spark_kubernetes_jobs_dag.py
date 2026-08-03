@@ -52,8 +52,6 @@ submit_simple_counter = SparkKubernetesOperator(
     namespace=SPARK_NAMESPACE,
     application_file="spark_manifests/spark-app-simple-counter.yaml",
     kubernetes_conn_id=KUBERNETES_CONN_ID,
-    api_group=SPARK_API_GROUP,
-    api_version=SPARK_API_VERSION,
     do_xcom_push=False,
     dag=dag,
 )
@@ -70,8 +68,6 @@ submit_word_count = SparkKubernetesOperator(
     namespace=SPARK_NAMESPACE,
     application_file="spark_manifests/spark-app-word-count.yaml",
     kubernetes_conn_id=KUBERNETES_CONN_ID,
-    api_group=SPARK_API_GROUP,
-    api_version=SPARK_API_VERSION,
     do_xcom_push=False,
     dag=dag,
 )

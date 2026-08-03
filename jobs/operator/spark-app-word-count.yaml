@@ -1,4 +1,4 @@
-# SparkApplication CRD - submitted via the Kubeflow Spark Operator
+# SparkApplication CRD - submitted via the KUBEFLOW SPARK OPERATOR
 # (installed by scripts/setup-operator.sh, applied by scripts/submit-job-operator.sh)
 apiVersion: sparkoperator.k8s.io/v1beta2
 kind: SparkApplication
