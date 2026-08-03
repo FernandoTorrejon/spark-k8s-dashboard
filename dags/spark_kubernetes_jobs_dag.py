@@ -4,22 +4,7 @@ from airflow import DAG
 from airflow.providers.standard.operators.python import PythonOperator
 from airflow.providers.cncf.kubernetes.operators.spark_kubernetes import SparkKubernetesOperator
 from airflow.providers.cncf.kubernetes.hooks.kubernetes import KubernetesHook
-from kubernetes import config as k8s_config
 from kubernetes.client.rest import ApiException
-
-
-class InClusterSparkKubernetesOperator(SparkKubernetesOperator):
-    """
-    SparkKubernetesOperator.custom_obj_api (provider 10.17.1) builds an
-    unconfigured CustomObjectsApi(), separate from the hook's in-cluster
-    client, so it defaults to host=http://localhost and 404s. Loading the
-    in-cluster config into the global default Configuration here (before
-    execute()) makes that unconfigured client resolve correctly.
-    """
-
-    def pre_execute(self, context):
-        k8s_config.load_incluster_config()
-        super().pre_execute(context)
 
 SPARK_NAMESPACE = "spark"
 KUBERNETES_CONN_ID = "kubernetes_default"
@@ -62,7 +47,7 @@ cleanup_simple_counter = PythonOperator(
     dag=dag,
 )
 
-submit_simple_counter = InClusterSparkKubernetesOperator(
+submit_simple_counter = SparkKubernetesOperator(
     task_id="submit_simple_counter",
     namespace=SPARK_NAMESPACE,
     application_file="spark_manifests/spark-app-simple-counter.yaml",
@@ -78,7 +63,7 @@ cleanup_word_count = PythonOperator(
     dag=dag,
 )
 
-submit_word_count = InClusterSparkKubernetesOperator(
+submit_word_count = SparkKubernetesOperator(
     task_id="submit_word_count",
     namespace=SPARK_NAMESPACE,
     application_file="spark_manifests/spark-app-word-count.yaml",
