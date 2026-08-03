@@ -1,0 +1,30 @@
+---
+# Grants the Airflow CeleryExecutor worker ServiceAccount (namespace "airflow")
+# permission to manage SparkApplication CRDs in namespace "spark". Verify the
+# subject name matches the real worker ServiceAccount: kubectl get sa -n airflow
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: airflow-spark-submitter-role
+  namespace: spark
+rules:
+  - apiGroups: ["sparkoperator.k8s.io"]
+    resources: ["sparkapplications"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods", "pods/log"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: airflow-spark-submitter-role-binding
+  namespace: spark
+subjects:
+  - kind: ServiceAccount
+    name: airflow-worker
+    namespace: airflow
+roleRef:
+  kind: Role
+  name: airflow-spark-submitter-role
+  apiGroup: rbac.authorization.k8s.io

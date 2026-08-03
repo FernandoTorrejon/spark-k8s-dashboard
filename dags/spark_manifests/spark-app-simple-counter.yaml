@@ -1,0 +1,40 @@
+# SparkApplication CRD used by dags/spark_kubernetes_jobs_dag.py via SparkKubernetesOperator.
+# Kept in sync by hand with jobs/operator/spark-app-simple-counter.yaml (the source of truth
+# used by scripts/submit-job-operator.sh) - duplicated here because Airflow's git-sync is
+# scoped to the dags/ subPath and cannot reach jobs/operator/ inside the Airflow containers.
+apiVersion: sparkoperator.k8s.io/v1beta2
+kind: SparkApplication
+metadata:
+  name: simple-counter
+  namespace: spark
+spec:
+  type: Python
+  pythonVersion: "3"
+  mode: cluster
+  image: spark-jobs:latest
+  imagePullPolicy: Never
+  sparkVersion: "3.5.3"
+  mainApplicationFile: local:///opt/spark/jobs/simple_counter.py
+  restartPolicy:
+    type: Never
+  sparkConf:
+    spark.eventLog.enabled: "true"
+    spark.eventLog.dir: "/tmp/spark-events"
+  volumes:
+    - name: spark-events
+      persistentVolumeClaim:
+        claimName: spark-history-pvc
+  driver:
+    cores: 1
+    memory: "512m"
+    serviceAccount: spark
+    volumeMounts:
+      - name: spark-events
+        mountPath: /tmp/spark-events
+  executor:
+    instances: 2
+    cores: 1
+    memory: "512m"
+    volumeMounts:
+      - name: spark-events
+        mountPath: /tmp/spark-events
