@@ -147,6 +147,35 @@ kubectl get sparkapplication -n spark -w
 
 This coexists with `submit-job.sh` — same jobs, same image, same event log PVC (so the History Server shows both). See `CLAUDE.md` for details on how the two paths differ.
 
+### Spark Connect
+
+The Spark Operator also supports a `SparkConnect` CRD for running a persistent Spark Connect server — clients connect remotely over gRPC instead of submitting a job that runs and exits.
+
+```bash
+# One-time: install the operator (after setup-cluster.sh), if not already done
+./scripts/setup-operator.sh
+
+# Deploy the Spark Connect server (stays running - not a one-shot job)
+./scripts/setup-connect-server.sh
+
+# Check it
+kubectl get sparkconnect -n spark
+```
+
+The script prints connection instructions for both the client (`sc://...:15002`) and the Spark UI (`http://...:4040`, with a "Connect" tab). On minikube it's usually more reliable to port-forward:
+
+```bash
+kubectl port-forward -n spark svc/spark-connect 15002:15002 4040:4040
+```
+
+Then, from your local machine (`pip install "pyspark[connect]==3.5.3"` — the `[connect]` extra pulls in grpcio/pandas/pyarrow, required by the Connect client):
+
+```bash
+python connect_client_example.py
+```
+
+While the server is up, the Spark UI (port 4040) shows it live; the History Server (`http://localhost:18080`) also lists it as an "incomplete application" since it shares the same event log PVC. Tear it down with `kubectl delete sparkconnect spark-connect -n spark`, or `./scripts/cleanup.sh` for everything at once.
+
 ## Web UI
 
 ### Setup Dashboard & History Server

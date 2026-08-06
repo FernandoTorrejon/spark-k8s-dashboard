@@ -1,0 +1,20 @@
+# The root Dockerfile only needs jobs/*.py - everything else here just
+# bloats the build context sent to the docker daemon on every build.
+# (dashboard's own image is built from a separate temp context by
+# scripts/setup-ui.sh, so excluding dashboard/ here doesn't affect it.)
+
+.venv/
+.git/
+.idea/
+.claude/
+__pycache__/
+__MACOSX/
+*.pyc
+
+dags/
+dashboard/
+k8s/
+scripts/
+
+*.md
+*.txt

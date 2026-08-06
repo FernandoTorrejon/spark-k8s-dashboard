@@ -20,6 +20,7 @@ echo ""
 print_step "Cleaning up Spark jobs and pods..."
 kubectl delete jobs --all -n spark 2>/dev/null || true
 kubectl delete sparkapplications --all -n spark 2>/dev/null || true
+kubectl delete sparkconnects --all -n spark 2>/dev/null || true
 kubectl delete pods --all -n spark 2>/dev/null || true
 print_success "Spark resources cleaned"
 

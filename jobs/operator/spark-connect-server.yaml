@@ -1,0 +1,77 @@
+# SparkConnect CRD - persistent Spark Connect server, submitted via the
+# KUBEFLOW SPARK OPERATOR (installed by scripts/setup-operator.sh, applied by
+# scripts/setup-connect-server.sh).
+#
+# Unlike SparkApplication (used for one-shot jobs, see spark-app-*.yaml in
+# this directory), this is a long-running gRPC server: the operator's
+# controller starts it, keeps it alive, and manages its own Service - there
+# is no mainClass/mainApplicationFile/restartPolicy to set, the controller
+# already knows how to run org.apache.spark.sql.connect.service.SparkConnectServer.
+#
+# The base spark-jobs:latest image does not bundle the Spark Connect server
+# jars, so spark.jars.packages resolves them from Maven Central on first
+# start - this requires outbound internet access from the pod.
+apiVersion: sparkoperator.k8s.io/v1alpha1
+kind: SparkConnect
+metadata:
+  name: spark-connect
+  namespace: spark
+spec:
+  sparkVersion: "3.5.3"
+  image: spark-jobs:latest
+  sparkConf:
+    spark.jars.packages: "org.apache.spark:spark-connect_2.12:3.5.3"
+    # $HOME (/home/spark) doesn't exist in the apache/spark base image and the
+    # non-root "spark" user can't create it, so Ivy's default cache location
+    # ($HOME/.ivy2) fails with FileNotFoundException on the resolution-cache
+    # write. Point it at /tmp instead, which is writable.
+    spark.jars.ivy: "/tmp/ivy2"
+    spark.eventLog.enabled: "true"
+    spark.eventLog.dir: "/tmp/spark-events"
+  server:
+    cores: 1
+    memory: "512m"
+    service:
+      metadata:
+        name: spark-connect
+      spec:
+        type: NodePort
+        ports:
+          - port: 15002
+            targetPort: 15002
+            nodePort: 30150
+            name: spark-connect
+          - port: 4040
+            targetPort: 4040
+            nodePort: 30151
+            name: spark-ui
+    template:
+      spec:
+        serviceAccountName: spark
+        volumes:
+          - name: spark-events
+            persistentVolumeClaim:
+              claimName: spark-history-pvc
+        containers:
+          - name: spark-kubernetes-driver
+            imagePullPolicy: Never
+            # /opt/spark/jobs (the image's WORKDIR) is root-owned and mode 755
+            # - the non-root "spark" user can't write there. spark.jars.packages
+            # makes Spark fetch a small sentinel jar
+            # (org.spark-project.spark_unused) into the process's working
+            # directory at startup, which fails with AccessDeniedException
+            # unless it's redirected to a writable dir.
+            workingDir: /tmp
+            volumeMounts:
+              - name: spark-events
+                mountPath: /tmp/spark-events
+  executor:
+    cores: 1
+    memory: "512m"
+    instances: 2
+    template:
+      spec:
+        containers:
+          - name: spark-kubernetes-executor
+            imagePullPolicy: Never
+            workingDir: /tmp
