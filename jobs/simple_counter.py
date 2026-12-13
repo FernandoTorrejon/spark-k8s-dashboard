@@ -8,6 +8,7 @@ This job:
 """
 
 from pyspark.sql import SparkSession
+import os
 import time
 
 
@@ -90,6 +91,13 @@ def main():
     print(f"  JOB COMPLETED SUCCESSFULLY")
     print(f"  Total time: {elapsed_time:.2f} seconds")
     print("=" * 60)
+
+    # Keep the SparkSession (and the Spark UI on :4040) alive for debugging.
+    # Set SPARK_UI_HOLD_SECONDS in the SparkApplication driver env; 0 = no pause.
+    hold_seconds = int(os.environ.get("SPARK_UI_HOLD_SECONDS", "0"))
+    if hold_seconds > 0:
+        print(f"[DEBUG] Holding Spark UI open for {hold_seconds} seconds")
+        time.sleep(hold_seconds)
 
     spark.stop()
 

@@ -28,6 +28,9 @@ spec:
     cores: 1
     memory: "512m"
     serviceAccount: spark
+    env:
+      - name: SPARK_UI_HOLD_SECONDS   # keeps the Spark UI alive before spark.stop(); 0 = no pause
+        value: "300"
     volumeMounts:
       - name: spark-events
         mountPath: /tmp/spark-events
